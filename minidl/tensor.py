@@ -2,10 +2,17 @@ import numpy as np
 
 
 class Tensor:
+    
     def __init__(self, data, requires_grad=False, dtype=np.float32):
         self.data = np.array(data, dtype=dtype)
         self.requires_grad = requires_grad
         self.grad = None
+
+        # Autograd
+        self._prev = ()
+        self._op = None
+        self._backward = lambda: None
+
 
     @property
     def shape(self):
@@ -21,85 +28,92 @@ class Tensor:
             f"dtype={self.dtype}, requires_grad={self.requires_grad})"
         )
 
-    def __add__(self, other):
-        if isinstance(other, Tensor):
-            other = other.data
 
-        result = self.data + other
-        return Tensor(result, dtype=result.dtype)
+
+    def _create_result(self, result, other=None, op=None):
+        if other is not None and not isinstance(other, Tensor):
+            other = Tensor(other)
+
+        requires_grad = (
+            self.requires_grad
+            or (other.requires_grad if other is not None else False)
+        )
+
+        out = Tensor(
+            result,
+            requires_grad=requires_grad,
+            dtype=np.asarray(result).dtype
+        )
+
+        if requires_grad:
+            out._prev = (self, other) if other is not None else (self,)
+            out._op = op
+
+        return out
+
+
+
+    def __add__(self, other):
+        other_data = other.data if isinstance(other, Tensor) else other
+        result = self.data + other_data
+        return self._create_result(result, other, "add")
 
 
     def __sub__(self, other):
-        if isinstance(other, Tensor):
-            other = other.data
-        
-        result = self.data - other
-        return Tensor(result, dtype=result.dtype)
-    
+        other_data = other.data if isinstance(other, Tensor) else other
+        result = self.data - other_data
+        return self._create_result(result, other, "sub")
+
+
     def __mul__(self, other):
-        if isinstance(other, Tensor):
-            other = other.data
-        
-        result = self.data * other
-        return Tensor(result, dtype=result.dtype)
+        other_data = other.data if isinstance(other, Tensor) else other
+        result = self.data * other_data
+        return self._create_result(result, other, "mul")
+
 
     def __truediv__(self, other):
-        if isinstance(other, Tensor):
-            other = other.data
+        other_data = other.data if isinstance(other, Tensor) else other
+        result = self.data / other_data
+        return self._create_result(result, other, "div")
+
         
-        result = self.data / other
-        return Tensor(result, dtype=result.dtype)
-    
     def __neg__(self):
         result = -self.data
-        return Tensor(result, dtype=result.dtype)
+        return self._create_result(result, op="neg")
+
 
     def __pow__(self, power):
-        result = self.data ** power
-        return Tensor(result, dtype=result.dtype)
+        power_data = power.data if isinstance(power, Tensor) else power
+        result = self.data ** power_data
+        return self._create_result(result, power, "pow")
 
     def __radd__(self, other):
         return self.__add__(other)
 
-    def __rsub__(self, other):
-        if isinstance(other, Tensor):
-            other = other.data
-        
-        result = other - self.data
-        return Tensor(result, dtype=result.dtype)
 
     def __rmul__(self, other):
         return self.__mul__(other)
 
-    def __rtruediv__(self, other):
-        if isinstance(other, Tensor):
-            other = other.data
+    def __rsub__(self, other):
+        return Tensor(other).__sub__(self)
 
-        result = other / self.data
-        return Tensor(result, dtype=result.dtype)
-    
+    def __rtruediv__(self, other):
+        return Tensor(other).__truediv__(self)
+
     def __matmul__(self, other):
-        if isinstance(other, Tensor):
-            other = other.data
-        
-        result = self.data @ other
-        return Tensor(result, dtype=result.dtype)
+        other_data = other.data if isinstance(other, Tensor) else other
+        result = self.data @ other_data
+        return self._create_result(result, other, "matmul")
+
 
     def sum(self, axis=None, keepdims=False):
-        result = np.sum(
-            self.data,
-            axis=axis,
-            keepdims=keepdims
-        )
-        return Tensor(result, dtype=np.asarray(result).dtype)
+        result = np.sum(self.data, axis=axis, keepdims=keepdims)
+        return self._create_result(result, op="sum")
+
 
     def mean(self, axis=None, keepdims=False):
-        result = np.mean(
-            self.data,
-            axis=axis,
-            keepdims=keepdims
-        )
-        return Tensor(result, dtype=np.asarray(result).dtype)
+        result = np.mean(self.data, axis=axis, keepdims=keepdims)
+        return self._create_result(result, op="mean")
 
 
 
@@ -111,3 +125,4 @@ if __name__ == "__main__":
     print(x.dtype)  # float32
     print(y.dtype)  # float64
     print(z.dtype)  # float32          
+ 

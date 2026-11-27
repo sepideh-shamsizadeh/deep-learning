@@ -426,6 +426,66 @@ class TestTensor(unittest.TestCase):
 
 
 
+    def test_computational_graph_add(self):
+        a = Tensor(2.0, requires_grad=True)
+        b = Tensor(3.0, requires_grad=True)
+
+        c = a + b
+
+        self.assertEqual(c._op, "add")
+        self.assertEqual(c._prev, (a, b))
+        self.assertTrue(c.requires_grad)
+
+    def test_computational_graph_scalar(self):
+        a = Tensor(2.0, requires_grad=True)
+
+        b = a * 3
+
+        self.assertEqual(b._op, "mul")
+        self.assertEqual(len(b._prev), 2)
+        self.assertIs(b._prev[0], a)
+        self.assertEqual(b._prev[1].data.item(), 3)
+        self.assertFalse(b._prev[1].requires_grad)
+
+    def test_computational_graph_chained(self):
+        a = Tensor(2.0, requires_grad=True)
+        b = Tensor(3.0, requires_grad=True)
+
+        c = a * b
+        d = c + a
+
+        self.assertEqual(c._prev, (a, b))
+        self.assertEqual(d._prev, (c, a))
+        self.assertAlmostEqual(d.data.item(), 8.0)
+
+    def test_no_graph_when_grad_not_required(self):
+        a = Tensor(2.0)
+        b = Tensor(3.0)
+
+        c = a + b
+
+        self.assertFalse(c.requires_grad)
+        self.assertEqual(c._prev, ())
+        self.assertIsNone(c._op)
+
+    def test_unary_graph(self):
+        a = Tensor(2.0, requires_grad=True)
+
+        b = -a
+
+        self.assertEqual(b._op, "neg")
+        self.assertEqual(b._prev, (a,))
+        self.assertTrue(b.requires_grad)
+
+    def test_graph_reverse_subtraction(self):
+        a = Tensor(2.0, requires_grad=True)
+        b = 10 - a
+
+        self.assertEqual(b._op, "sub")
+        self.assertEqual(b.data.item(), 8)
+        self.assertEqual(b._prev[0].data.item(), 10)
+        self.assertIs(b._prev[1], a)
+
 
 if __name__ == "__main__":
     unittest.main()
