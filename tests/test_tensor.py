@@ -486,6 +486,34 @@ class TestTensor(unittest.TestCase):
         self.assertEqual(b._prev[0].data.item(), 10)
         self.assertIs(b._prev[1], a)
 
+    def test_backward_topological_order(self):
+        a = Tensor(2.0, requires_grad=True)
+        b = Tensor(3.0, requires_grad=True)
+
+        c = a * b
+        d = c + a
+
+        execution_order = []
+
+        for name, tensor in [
+            ("a", a), ("b", b), ("c", c), ("d", d)
+        ]:
+            tensor._backward = (
+                lambda name=name: execution_order.append(name)
+            )
+
+        d.backward()
+
+        self.assertEqual(execution_order[0], "d")
+        self.assertLess(
+            execution_order.index("c"),
+            execution_order.index("a")
+        )
+        self.assertEqual(len(execution_order), 4)
+        np.testing.assert_array_equal(
+            d.grad, np.array(1.0, dtype=np.float32)
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

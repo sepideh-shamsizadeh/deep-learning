@@ -116,6 +116,40 @@ class Tensor:
         return self._create_result(result, op="mean")
 
 
+    def backward(self):
+        if not self.requires_grad:
+            raise RuntimeError(
+                "Cannot call backward() on a tensor "
+                "that does not require gradients."
+            )
+
+        topo = []
+        visited = set()
+
+        def build_topo(tensor):
+            if tensor in visited:
+                return
+
+            visited.add(tensor)
+
+            for parent in tensor._prev:
+                build_topo(parent)
+
+            topo.append(tensor)
+
+        build_topo(self)
+
+        if self.data.size != 1:
+            raise RuntimeError(
+                "backward() currently requires a scalar output."
+            )
+
+        self.grad = np.ones_like(self.data)
+
+        for tensor in reversed(topo):
+            tensor._backward()
+
+
 
 if __name__ == "__main__":
     x = Tensor([1, 2, 3])
